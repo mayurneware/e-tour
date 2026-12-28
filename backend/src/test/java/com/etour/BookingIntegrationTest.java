@@ -12,6 +12,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
@@ -25,6 +26,8 @@ class BookingIntegrationTest {
     @Autowired MockMvc http;
     @Autowired CustomerAccountRepository customers;
     @Autowired AccountTokenRepository tokens;
+    @Autowired DestinationRepository destinations;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     Tour tour;
 
     @BeforeEach
@@ -62,6 +65,20 @@ class BookingIntegrationTest {
         assertEquals(6, tours.count());
         assertEquals(2, tours.findById(tour.id).orElseThrow().availableSeats);
         assertTrue(tours.existsByDestinationIgnoreCaseAndNameIgnoreCase("Hampi", "Ruins & riverside trails"));
+    }
+
+    @Test
+    void demoDestinationSeedStoresPhotosAndPreservesCatalogEdits() throws Exception {
+        var seed = new DemoData().seedDestinations(destinations, json);
+        seed.run();
+        var goa = destinations.catalog().stream().filter(item -> item.key.equals("goa")).findFirst().orElseThrow();
+        assertEquals(5, goa.photos.size());
+        goa.theme = "Custom beach tour";
+        destinations.saveAndFlush(goa);
+        seed.run();
+        assertEquals("Custom beach tour", destinations.findById("goa").orElseThrow().theme);
+        var hampi = destinations.catalog().stream().filter(item -> item.key.equals("hampi")).findFirst().orElseThrow();
+        assertEquals(6, hampi.photos.size());
     }
 
     @Test
@@ -183,12 +200,27 @@ class BookingIntegrationTest {
     @Test
     void onlyAllowlistedAdminsCanPublishCatalogEntries() throws Exception {
         String path = "/api/admin/destinations";
-        String body = "{\"name\":\"Ahmedabad\",\"region\":\"Gujarat\"}";
+        String body = """
+                {"name":"Ahmedabad","region":"Gujarat","theme":"Heritage",
+                 "photos":[{"src":"https://example.com/a.jpg","alt":"First photo"},
+                           {"src":"https://example.com/b.jpg","alt":"Second photo"}]}
+                """;
         var admin = customer("admin-account");
         http.perform(post(path).with(customer("customer-one")).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
         http.perform(post(path).with(admin).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
+        http.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("https://example.com", "http://example.com")))
+                .andExpect(status().isBadRequest());
+        http.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("Heritage", "City break")))
+                .andExpect(status().isOk());
+        http.perform(get("/api/destinations"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].theme").value("City break"))
+                .andExpect(jsonPath("$[0].photos[0].alt").value("First photo"))
+                .andExpect(jsonPath("$[0].photos[1].alt").value("Second photo"));
         http.perform(post("/api/admin/tours").with(admin).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"City walk","destination":"Ahmedabad","description":"Explore Ahmedabad","price":3000,"days":1,"seats":10}

@@ -8,6 +8,8 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 public interface TourRepository extends JpaRepository<Tour, Long> {
+    @Query("select distinct t.destination from Tour t order by t.destination")
+    java.util.List<String> destinationNames();
     boolean existsByDestinationIgnoreCaseAndNameIgnoreCase(String destination, String name);
     boolean existsByDestinationIgnoreCase(String destination);
 

@@ -5,9 +5,24 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import java.math.BigDecimal;
 import java.util.List;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.core.io.ClassPathResource;
 
 @Configuration
 public class DemoData {
+    @Bean
+    @ConditionalOnProperty(name = "etour.seed", havingValue = "true")
+    CommandLineRunner seedDestinations(DestinationRepository repository, ObjectMapper mapper) {
+        return args -> {
+            try (var stream = new ClassPathResource("demo-destinations.json").getInputStream()) {
+                List<DestinationDetails> catalog = mapper.readValue(stream, new TypeReference<>() {});
+                repository.saveAll(catalog.stream().map(DestinationDetails::entity)
+                        .filter(destination -> !repository.existsById(destination.key)).toList());
+            }
+        };
+    }
+
     @Bean
     @ConditionalOnProperty(name = "etour.seed", havingValue = "true")
     CommandLineRunner seed(TourRepository repository) {

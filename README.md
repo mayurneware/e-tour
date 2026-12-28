@@ -68,8 +68,9 @@ Development configuration: `DB_URL`, `DB_USER`, `DB_PASSWORD`, and `SEED_DATA` c
 | POST | /api/bookings | Reserve seats after an approved demo payment |
 | GET | /api/bookings | List your own bookings, 20 per page |
 | GET | /api/bookings/{reference} | Track one of your own bookings by reference |
-| GET | /api/destinations | List destinations created by administrators |
+| GET | /api/destinations | Read destination details and ordered galleries from the database |
 | POST | /api/admin/destinations | Create a destination as an administrator |
+| PUT | /api/admin/destinations | Update a destination’s region, theme, or gallery as an administrator |
 | POST | /api/admin/tours | Publish a tour as an administrator |
 
 ```bash
@@ -131,7 +132,7 @@ Use your own GitHub username. Add a license of your choice before distributing u
 
 Serve `frontend/dist` from an HTTPS host and forward `/api/*` and the `Authorization` header on the same origin to Spring Boot. Vite's proxy is for local development and preview. Set `ETOUR_API_TARGET` before starting Vite to point the local proxy to a different backend.
 
-The demo catalog and the photo-style destination imagery are generated. The JPEGs are bundled locally in `frontend/public/destinations`.
+The demo catalog and the photo-style destination imagery are generated. Destination details and gallery URLs are stored in MySQL. The bundled demo JPEGs live in `frontend/public/destinations`. The optional seed inserts missing destination metadata and preserves edits on existing destination records. Administrators can add or edit a region, theme, and up to six gallery images through **Manage catalog**, using HTTPS image URLs or paths to bundled destination images. The first gallery image is the cover.
 
 With `SEED_DATA=true`, restarting Spring Boot adds the Darjeeling, Rishikesh, Mysuru, Jaisalmer, and Hampi packages to an existing demo database. Existing tours and bookings are preserved.
 

@@ -2,7 +2,7 @@
 import { createRoot } from 'react-dom/client';
 import { createBooking, findTours, getTour, getSession, listDestinations, signOut } from './api';
 import { AccountAccess, AdminCatalog, BookingHistory } from './account';
-import { destinationFor, destinations, galleryFor, money } from './catalog';
+import { money } from './catalog';
 import './styles.css';
 
 const initialFilters = { destination: '', maxPrice: '', available: false, sort: 'priceAsc' };
@@ -24,23 +24,20 @@ function Brand() {
   </a>;
 }
 
-function TourPhoto({ tour, className = '' }) {
-  const destination = destinationFor(tour.destination);
+function TourPhoto({ tour, destination, className = '' }) {
+  const photo = destination?.photos?.[0];
   return <div className={`tour-photo ${className}`}>
-    {destination
-      ? <img src={destination.image} srcSet={`${destination.imageSmall} 400w, ${destination.image} 800w`}
-          sizes="(max-width: 475px) 92vw, (max-width: 760px) 46vw, 400px"
-          alt={destination.alt} loading="lazy" decoding="async" width="800" height="600" />
+    {photo
+      ? <img src={photo.src} alt={photo.alt} loading="lazy" decoding="async" width="800" height="600" />
       : <span>{tour.destination}</span>}
   </div>;
 }
 
-function TourCard({ tour, saved, toggleSaved, open }) {
-  const destination = destinationFor(tour.destination);
+function TourCard({ tour, destination, saved, toggleSaved, open }) {
   return <article className="tour-card">
     <div className="card-media">
-      <TourPhoto tour={tour} />
-      {destination && <span className="theme">{destination.theme}</span>}
+      <TourPhoto tour={tour} destination={destination} />
+      {destination?.theme && <span className="theme">{destination.theme}</span>}
       <button type="button" className="heart" aria-label={`Save ${tour.name}`} aria-pressed={saved}
         onClick={() => toggleSaved(tour)}>{saved ? '♥' : '♡'}</button>
     </div>
@@ -67,7 +64,8 @@ function App() {
   const [saved, setSaved] = useState(readFavorites);
   const [modal, setModal] = useState(null);
   const [session, setSession] = useState(null);
-  const [extraDestinations, setExtraDestinations] = useState([]);
+  const [allDestinations, setAllDestinations] = useState([]);
+  const [destinationError, setDestinationError] = useState('');
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [sessionError, setSessionError] = useState('');
   const resultsHeading = useRef(null);
@@ -83,11 +81,17 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    listDestinations(controller.signal).then(setExtraDestinations).catch(() => {});
+    setDestinationError('');
+    listDestinations(controller.signal).then(items => {
+      if (!controller.signal.aborted) setAllDestinations(items);
+    }).catch(failure => {
+      if (!controller.signal.aborted) setDestinationError(failure.message);
+    });
     return () => controller.abort();
   }, [catalogRevision]);
 
-  const allDestinations = [...destinations, ...extraDestinations.filter(item => !destinationFor(item.name))];
+  const destinationsByName = new Map(allDestinations.map(item => [item.name.toLowerCase(), item]));
+  const destinationFor = name => destinationsByName.get(name.trim().toLowerCase());
 
   async function logout() {
     try {
@@ -249,10 +253,13 @@ function App() {
             </div>
             <button className="text-button" type="button" onClick={() => applyFilters(initialFilters)}>Browse all tours <span aria-hidden="true">→</span></button>
           </div>
+          {destinationError && <p role="alert">{destinationError} <button type="button" className="text-button"
+            onClick={() => setCatalogRevision(value => value + 1)}>Try again</button></p>}
           <div className="destination-grid">
             {allDestinations.map(destination => <button type="button" key={destination.name} className="destination-tile"
               aria-label={`Browse tours in ${destination.name}`} onClick={() => pickDestination(destination.name)}>
-              {destination.imageSmall && <img src={destination.imageSmall} alt="" width="400" height="300" decoding="async" />}
+              {destination.photos?.[0] && <img src={destination.photos[0].thumbnail || destination.photos[0].src}
+                alt="" width="400" height="300" decoding="async" />}
               <span className="tile-text"><strong>{destination.name}</strong><small>{destination.region}</small></span>
               <span className="tile-arrow" aria-hidden="true">↗</span>
             </button>)}
@@ -282,7 +289,7 @@ function App() {
             {loading ? <div className="cards" aria-hidden="true"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
               : error ? <div className="message" role="alert"><p>{error}</p><button className="button button-outline" onClick={() => setRevision(value => value + 1)}>Try again</button></div>
               : results?.content.length ? <div className="cards">
-                {results.content.map(tour => <TourCard key={tour.id} tour={tour} saved={saved.some(item => item.id === tour.id)}
+                {results.content.map(tour => <TourCard key={tour.id} tour={tour} destination={destinationFor(tour.destination)} saved={saved.some(item => item.id === tour.id)}
                   toggleSaved={toggleSaved} open={trip => openModal({ type: 'trip', tour: trip })} />)}
               </div> : <div className="message"><h3>No trips match your search</h3><p>Try another destination or a higher budget.</p>
                 <button className="button button-outline" onClick={() => applyFilters(initialFilters, false)}>Show all tours</button></div>}
@@ -306,13 +313,14 @@ function App() {
 
     {modalType === 'saved' && <Modal title="Saved trips" close={closeModal}>
       {saved.length ? <ul className="saved-list">
-        {saved.map(tour => <li key={tour.id}><TourPhoto tour={tour} /><div><strong>{tour.name}</strong><p>{tour.destination}</p></div>
+        {saved.map(tour => <li key={tour.id}><TourPhoto tour={tour} destination={destinationFor(tour.destination)} /><div><strong>{tour.name}</strong><p>{tour.destination}</p></div>
           <button className="text-button" type="button" onClick={() => openModal({ type: 'trip', tour })}>View trip</button>
           <button className="close-button" type="button" aria-label={`Remove ${tour.name}`} onClick={() => toggleSaved(tour)}>×</button>
         </li>)}
       </ul> : <p className="muted">Select the heart on any tour to save it here.</p>}
     </Modal>}
     {modalType === 'trip' && <TripDialog key={modal.tour.id} preview={modal.tour} close={closeModal} session={session}
+      destination={destinationFor(modal.tour.destination)}
       requireSignIn={() => openModal({ type: 'signin', returnTo: modal })}
       complete={booking => { setModal({ type: 'confirmation', booking }); setRevision(value => value + 1); }}
       refreshTours={() => setRevision(value => value + 1)} />}
@@ -358,11 +366,11 @@ function Modal({ title, close, locked = false, children }) {
   </dialog>;
 }
 
-function TripGallery({ tour }) {
+function TripGallery({ tour, destination }) {
   const [index, setIndex] = useState(0);
-  const photos = galleryFor(tour.destination);
+  const photos = destination?.photos ?? [];
   if (!photos.length) return <TourPhoto tour={tour} className="modal-photo" />;
-  const photo = photos[index];
+  const photo = photos[index] ?? photos[0];
   return <section className="trip-gallery" aria-label={`${tour.destination} photo gallery`}>
     <div className="gallery-image">
       <img src={photo.src} alt={photo.alt} />
@@ -373,13 +381,13 @@ function TripGallery({ tour }) {
     </div>
     <p aria-live="polite">{photo.alt} · {index + 1} of {photos.length}</p>
     <div className="gallery-thumbs">
-      {photos.map((item, position) => <button type="button" key={item.src} aria-label={`Show ${item.alt}`}
-        aria-pressed={index === position} onClick={() => setIndex(position)}><img src={item.src} alt="" loading="lazy" /></button>)}
+      {photos.map((item, position) => <button type="button" key={`${position}-${item.src}`} aria-label={`Show ${item.alt}`}
+        aria-pressed={index === position} onClick={() => setIndex(position)}><img src={item.thumbnail || item.src} alt="" loading="lazy" /></button>)}
     </div>
   </section>;
 }
 
-function TripDialog({ preview, close, complete, refreshTours, session, requireSignIn }) {
+function TripDialog({ preview, destination, close, complete, refreshTours, session, requireSignIn }) {
   const [tour, setTour] = useState(preview);
   const [refresh, setRefresh] = useState(0);
   const [checking, setChecking] = useState(true);
@@ -444,7 +452,8 @@ function TripDialog({ preview, close, complete, refreshTours, session, requireSi
   }
 
   return <Modal title={booking ? 'Reserve your places' : tour.name} close={close} locked={pending}>
-    {booking ? <TourPhoto tour={tour} className="modal-photo" /> : <TripGallery key={tour.destination} tour={tour} />}
+    {booking ? <TourPhoto tour={tour} destination={destination} className="modal-photo" />
+      : <TripGallery key={tour.destination} tour={tour} destination={destination} />}
     <div className="trip-detail">
       <div className="card-meta"><span>{tour.destination}</span><span>{tour.days} days</span></div>
       {booking && <h3>{tour.name}</h3>}

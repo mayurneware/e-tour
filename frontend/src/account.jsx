@@ -117,9 +117,12 @@ export function BookingHistory() {
 
 export function AdminCatalog({ destinations, changed }) {
   const [type, setType] = useState('tours');
+  const [editName, setEditName] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const editing = type === 'edit';
+  const destination = editing ? destinations.find(item => item.name === editName && item.region) : null;
 
   async function submit(event) {
     event.preventDefault();
@@ -130,14 +133,31 @@ export function AdminCatalog({ destinations, changed }) {
       data.price = Number(data.price);
       data.days = Number(data.days);
       data.seats = Number(data.seats);
+    } else {
+      if (editing) data.name = destination.name;
+      const lines = data.gallery.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const photos = lines.map(line => {
+        const separator = line.indexOf('|');
+        const src = separator < 0 ? line : line.slice(0, separator).trim();
+        const alt = separator < 0 ? '' : line.slice(separator + 1).trim();
+        const original = destination?.photos.find(photo => photo.src === src);
+        return { src, alt, thumbnail: original?.thumbnail };
+      });
+      if (photos.length > 6 || photos.some(photo => !photo.src || !photo.alt)) {
+        setNotice('');
+        setError('Enter up to six photos, one URL and description separated by | on each line.');
+        return;
+      }
+      delete data.gallery;
+      data.photos = photos;
     }
     setError('');
     setNotice('');
     setPending(true);
     try {
-      await addCatalogEntry(type, data);
-      form.reset();
-      setNotice(type === 'tours' ? 'Tour published.' : 'Destination added. You can now add a tour for it.');
+      await addCatalogEntry(editing ? 'destinations' : type, data, editing ? 'PUT' : 'POST');
+      if (!editing) form.reset();
+      setNotice(type === 'tours' ? 'Tour published.' : 'Destination saved.');
       changed();
     } catch (failure) {
       setError(failure.message);
@@ -152,11 +172,26 @@ export function AdminCatalog({ destinations, changed }) {
         onClick={() => { setType('tours'); setError(''); setNotice(''); }}>Add tour</button>
       <button className="button button-outline" type="button" disabled={pending} aria-pressed={type === 'destinations'}
         onClick={() => { setType('destinations'); setError(''); setNotice(''); }}>Add destination</button>
+      <button className="button button-outline" type="button" disabled={pending} aria-pressed={editing}
+        onClick={() => { setType('edit'); setError(''); setNotice(''); }}>Edit destination</button>
     </div>
-    <form key={type} className="booking-form" onSubmit={submit}>
+    {editing && <label>Destination to edit <select value={editName} disabled={pending} onChange={event => {
+      setEditName(event.target.value); setError(''); setNotice('');
+    }}>
+      <option value="">Select a destination</option>
+      {destinations.filter(item => item.region).map(item => <option key={item.name}>{item.name}</option>)}
+    </select></label>}
+    {(!editing || destination) && <form key={`${type}-${editName}`} className="booking-form" onSubmit={submit}>
       <fieldset disabled={pending}>
-        <label>{type === 'tours' ? 'Tour name' : 'Destination name'}<input name="name" required maxLength={type === 'tours' ? 120 : 100} /></label>
-        {type === 'destinations' ? <label>Region<input name="region" required maxLength={100} /></label> : <>
+        {!editing && <label>{type === 'tours' ? 'Tour name' : 'Destination name'}<input name="name" required maxLength={type === 'tours' ? 120 : 100} /></label>}
+        {type !== 'tours' ? <>
+          <label>Region<input name="region" required maxLength={100} defaultValue={destination?.region} /></label>
+          <label>Travel theme<input name="theme" maxLength={80} defaultValue={destination?.theme ?? ''} /></label>
+          <label>Gallery photos<textarea name="gallery" rows={5} placeholder="https://example.com/photo.jpg | Riverside at sunset"
+            defaultValue={destination?.photos.map(photo => `${photo.src} | ${photo.alt}`).join('\n')} />
+            <small>Up to six photos. Enter URL | description on each line. The first photo is the cover.</small>
+          </label>
+        </> : <>
           <label>Destination<select name="destination" required defaultValue="">
             <option value="" disabled>Select a destination</option>
             {destinations.map(destination => <option key={destination.name}>{destination.name}</option>)}
@@ -170,6 +205,6 @@ export function AdminCatalog({ destinations, changed }) {
       </fieldset>
       {notice && <p role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-    </form>
+    </form>}
   </div>;
 }

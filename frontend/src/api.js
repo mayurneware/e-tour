@@ -102,7 +102,7 @@ export async function signOut() {
   }
   rememberToken(null);
 }
-export const addCatalogEntry = (type, payload) => request(`/api/admin/${type}`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
+export const addCatalogEntry = (type, payload, method = 'POST') => request(`/api/admin/${type}`, {
+  method, headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(payload),
 });

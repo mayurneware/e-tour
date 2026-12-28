@@ -1,0 +1,330 @@
+[
+  {
+    "name": "Goa",
+    "region": "West coast",
+    "theme": "Beach escape",
+    "photos": [
+      {
+        "src": "/destinations/goa.jpg",
+        "alt": "Palm-lined beach on the coast of Goa",
+        "thumbnail": "/destinations/goa-small.jpg"
+      },
+      {
+        "src": "/destinations/goa-1.jpg",
+        "alt": "Palolem shore"
+      },
+      {
+        "src": "/destinations/goa-2.jpg",
+        "alt": "Old Goa church"
+      },
+      {
+        "src": "/destinations/goa-3.jpg",
+        "alt": "Coastal fort"
+      },
+      {
+        "src": "/destinations/goa-4.jpg",
+        "alt": "Sunset on the beach"
+      }
+    ]
+  },
+  {
+    "name": "Manali",
+    "region": "Himachal Pradesh",
+    "theme": "Mountain getaway",
+    "photos": [
+      {
+        "src": "/destinations/manali.jpg",
+        "alt": "Snow-covered Himalayan peaks above Manali",
+        "thumbnail": "/destinations/manali-small.jpg"
+      },
+      {
+        "src": "/destinations/manali-1.jpg",
+        "alt": "Beas River"
+      },
+      {
+        "src": "/destinations/manali-2.jpg",
+        "alt": "Snowy alpine valley"
+      },
+      {
+        "src": "/destinations/manali-3.jpg",
+        "alt": "Old Manali village"
+      },
+      {
+        "src": "/destinations/manali-4.jpg",
+        "alt": "Deodar forest"
+      }
+    ]
+  },
+  {
+    "name": "Jaipur",
+    "region": "Rajasthan",
+    "theme": "Heritage trail",
+    "photos": [
+      {
+        "src": "/destinations/jaipur.jpg",
+        "alt": "The pink sandstone facade of Hawa Mahal in Jaipur",
+        "thumbnail": "/destinations/jaipur-small.jpg"
+      },
+      {
+        "src": "/destinations/jaipur-1.jpg",
+        "alt": "Amber Fort"
+      },
+      {
+        "src": "/destinations/jaipur-2.jpg",
+        "alt": "Hawa Mahal"
+      },
+      {
+        "src": "/destinations/jaipur-3.jpg",
+        "alt": "City Palace"
+      },
+      {
+        "src": "/destinations/jaipur-4.jpg",
+        "alt": "Jal Mahal"
+      }
+    ]
+  },
+  {
+    "name": "Kerala",
+    "region": "South India",
+    "theme": "Nature retreat",
+    "photos": [
+      {
+        "src": "/destinations/kerala.jpg",
+        "alt": "Green tea estates in the hills of Munnar, Kerala",
+        "thumbnail": "/destinations/kerala-small.jpg"
+      },
+      {
+        "src": "/destinations/kerala-1.jpg",
+        "alt": "Alleppey houseboat"
+      },
+      {
+        "src": "/destinations/kerala-2.jpg",
+        "alt": "Munnar tea garden"
+      },
+      {
+        "src": "/destinations/kerala-3.jpg",
+        "alt": "Kochi fishing nets"
+      },
+      {
+        "src": "/destinations/kerala-4.jpg",
+        "alt": "Forest waterfall"
+      }
+    ]
+  },
+  {
+    "name": "Coorg",
+    "region": "Karnataka",
+    "theme": "Nature retreat",
+    "photos": [
+      {
+        "src": "/destinations/coorg.jpg",
+        "alt": "A waterfall surrounded by forest in Coorg",
+        "thumbnail": "/destinations/coorg-small.jpg"
+      },
+      {
+        "src": "/destinations/coorg-1.jpg",
+        "alt": "Coffee plantation"
+      },
+      {
+        "src": "/destinations/coorg-2.jpg",
+        "alt": "Abbey Falls"
+      },
+      {
+        "src": "/destinations/coorg-3.jpg",
+        "alt": "Misty hills"
+      },
+      {
+        "src": "/destinations/coorg-4.jpg",
+        "alt": "Forest river"
+      }
+    ]
+  },
+  {
+    "name": "Udaipur",
+    "region": "Rajasthan",
+    "theme": "Heritage trail",
+    "photos": [
+      {
+        "src": "/destinations/udaipur.jpg",
+        "alt": "Udaipur’s City Palace overlooking Lake Pichola",
+        "thumbnail": "/destinations/udaipur-small.jpg"
+      },
+      {
+        "src": "/destinations/udaipur-1.jpg",
+        "alt": "Lake Pichola"
+      },
+      {
+        "src": "/destinations/udaipur-2.jpg",
+        "alt": "City Palace"
+      },
+      {
+        "src": "/destinations/udaipur-3.jpg",
+        "alt": "Old city alley"
+      },
+      {
+        "src": "/destinations/udaipur-4.jpg",
+        "alt": "Lakeside ghats"
+      }
+    ]
+  },
+  {
+    "name": "Darjeeling",
+    "region": "West Bengal",
+    "theme": "Mountain getaway",
+    "photos": [
+      {
+        "src": "/destinations/darjeeling-1.jpg",
+        "alt": "Tea gardens",
+        "thumbnail": "/destinations/darjeeling-small.jpg"
+      },
+      {
+        "src": "/destinations/darjeeling-2.jpg",
+        "alt": "Himalayan railway"
+      },
+      {
+        "src": "/destinations/darjeeling-3.jpg",
+        "alt": "Mountain sunrise"
+      },
+      {
+        "src": "/destinations/darjeeling-4.jpg",
+        "alt": "Hill town rooftops"
+      },
+      {
+        "src": "/destinations/darjeeling-5.jpg",
+        "alt": "Forest path"
+      },
+      {
+        "src": "/destinations/darjeeling-6.jpg",
+        "alt": "Tea estate cottages"
+      }
+    ]
+  },
+  {
+    "name": "Rishikesh",
+    "region": "Uttarakhand",
+    "theme": "Riverside escape",
+    "photos": [
+      {
+        "src": "/destinations/rishikesh-1.jpg",
+        "alt": "Ganges riverside",
+        "thumbnail": "/destinations/rishikesh-small.jpg"
+      },
+      {
+        "src": "/destinations/rishikesh-2.jpg",
+        "alt": "Suspension bridge"
+      },
+      {
+        "src": "/destinations/rishikesh-3.jpg",
+        "alt": "River valley"
+      },
+      {
+        "src": "/destinations/rishikesh-4.jpg",
+        "alt": "Woodland path"
+      },
+      {
+        "src": "/destinations/rishikesh-5.jpg",
+        "alt": "White-water landscape"
+      },
+      {
+        "src": "/destinations/rishikesh-6.jpg",
+        "alt": "Himalayan foothills"
+      }
+    ]
+  },
+  {
+    "name": "Mysuru",
+    "region": "Karnataka",
+    "theme": "Heritage trail",
+    "photos": [
+      {
+        "src": "/destinations/mysuru-1.jpg",
+        "alt": "Mysore Palace",
+        "thumbnail": "/destinations/mysuru-small.jpg"
+      },
+      {
+        "src": "/destinations/mysuru-2.jpg",
+        "alt": "Palace at dusk"
+      },
+      {
+        "src": "/destinations/mysuru-3.jpg",
+        "alt": "Chamundi Hills"
+      },
+      {
+        "src": "/destinations/mysuru-4.jpg",
+        "alt": "Flower market"
+      },
+      {
+        "src": "/destinations/mysuru-5.jpg",
+        "alt": "Palace courtyard"
+      },
+      {
+        "src": "/destinations/mysuru-6.jpg",
+        "alt": "Karanji Lake"
+      }
+    ]
+  },
+  {
+    "name": "Jaisalmer",
+    "region": "Rajasthan",
+    "theme": "Desert escape",
+    "photos": [
+      {
+        "src": "/destinations/jaisalmer-1.jpg",
+        "alt": "Jaisalmer Fort",
+        "thumbnail": "/destinations/jaisalmer-small.jpg"
+      },
+      {
+        "src": "/destinations/jaisalmer-2.jpg",
+        "alt": "Thar dunes"
+      },
+      {
+        "src": "/destinations/jaisalmer-3.jpg",
+        "alt": "Sandstone haveli"
+      },
+      {
+        "src": "/destinations/jaisalmer-4.jpg",
+        "alt": "Gadisar Lake"
+      },
+      {
+        "src": "/destinations/jaisalmer-5.jpg",
+        "alt": "Old city lane"
+      },
+      {
+        "src": "/destinations/jaisalmer-6.jpg",
+        "alt": "Desert sunset"
+      }
+    ]
+  },
+  {
+    "name": "Hampi",
+    "region": "Karnataka",
+    "theme": "Heritage trail",
+    "photos": [
+      {
+        "src": "/destinations/hampi-1.jpg",
+        "alt": "Stone chariot",
+        "thumbnail": "/destinations/hampi-small.jpg"
+      },
+      {
+        "src": "/destinations/hampi-2.jpg",
+        "alt": "Virupaksha Temple"
+      },
+      {
+        "src": "/destinations/hampi-3.jpg",
+        "alt": "Boulder landscape"
+      },
+      {
+        "src": "/destinations/hampi-4.jpg",
+        "alt": "Tungabhadra River"
+      },
+      {
+        "src": "/destinations/hampi-5.jpg",
+        "alt": "Pillared ruins"
+      },
+      {
+        "src": "/destinations/hampi-6.jpg",
+        "alt": "Sunset over the hills"
+      }
+    ]
+  }
+]

@@ -4,15 +4,15 @@ import jakarta.persistence.EntityManager;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.util.List;
-import java.util.Locale;
+import java.util.TreeMap;
 
 @RestController
 class CatalogAdminController {
@@ -27,31 +27,69 @@ class CatalogAdminController {
     }
 
     @GetMapping("/api/destinations")
-    public List<DestinationInput> list() {
-        return destinations.findAll(Sort.by("name")).stream()
-                .map(item -> new DestinationInput(item.name, item.region)).toList();
+    @Transactional(readOnly = true)
+    public List<DestinationDetails> list() {
+        var catalog = new TreeMap<String, DestinationDetails>();
+        destinations.catalog().forEach(item -> catalog.put(item.key, DestinationDetails.from(item)));
+        tours.destinationNames().forEach(name -> catalog.putIfAbsent(DestinationDetails.key(name),
+                new DestinationDetails(name, null, null, List.of())));
+        return List.copyOf(catalog.values());
     }
 
     @PostMapping("/api/admin/destinations")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public DestinationInput addDestination(@Valid @RequestBody DestinationInput input) {
-        String name = input.name().strip();
-        String region = input.region().strip();
-        String key = name.toLowerCase(Locale.ROOT);
-        if (destinations.existsById(key) || tours.existsByDestinationIgnoreCase(name)) {
+    public DestinationDetails addDestination(@Valid @RequestBody DestinationDetails input) {
+        validatePhotos(input);
+        var destination = input.entity();
+        if (destinations.existsById(destination.key)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Destination already exists");
         }
-        entities.persist(new Destination(key, name, region));
-        return new DestinationInput(name, region);
+        entities.persist(destination);
+        entities.flush();
+        return DestinationDetails.from(destination);
+    }
+
+    @PutMapping("/api/admin/destinations")
+    @Transactional
+    public DestinationDetails updateDestination(@Valid @RequestBody DestinationDetails input) {
+        validatePhotos(input);
+        var updated = input.entity();
+        var existing = destinations.findById(updated.key)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destination details not found"));
+        existing.region = updated.region;
+        existing.theme = updated.theme;
+        existing.photos.clear();
+        existing.photos.addAll(updated.photos);
+        return DestinationDetails.from(existing);
+    }
+
+    private void validatePhotos(DestinationDetails input) {
+        if (input.photos() == null) return;
+        for (var photo : input.photos()) {
+            if (!validPhotoUrl(photo.src()) || (photo.thumbnail() != null && !validPhotoUrl(photo.thumbnail()))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use HTTPS image URLs or bundled /destinations/ image paths");
+            }
+        }
+    }
+
+    private boolean validPhotoUrl(String value) {
+        if (value.matches("/destinations/[a-zA-Z0-9_-]+\\.(jpg|jpeg|png|webp|avif)")) return true;
+        try {
+            URI uri = URI.create(value);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     @PostMapping("/api/admin/tours")
     @ResponseStatus(HttpStatus.CREATED)
     public TourDto addTour(@Valid @RequestBody TourInput input) {
         String name = input.destination().strip();
-        String destination = destinations.findById(name.toLowerCase(Locale.ROOT)).map(item -> item.name).orElse(name);
-        if (!destinations.existsById(name.toLowerCase(Locale.ROOT)) && !tours.existsByDestinationIgnoreCase(name)) {
+        var configured = destinations.findById(DestinationDetails.key(name));
+        String destination = configured.map(item -> item.name).orElse(name);
+        if (configured.isEmpty() && !tours.existsByDestinationIgnoreCase(name)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Create the destination before adding a tour");
         }
         return TourDto.from(tours.save(new Tour(input.name().strip(), destination, input.description().strip(),
@@ -63,8 +101,6 @@ class CatalogAdminController {
     public java.util.Map<String, String> conflict() {
         return java.util.Map.of("message", "A catalog record with these details already exists");
     }
-
-    record DestinationInput(@NotBlank @Size(max = 100) String name, @NotBlank @Size(max = 100) String region) {}
 
     record TourInput(@NotBlank @Size(max = 120) String name, @NotBlank @Size(max = 100) String destination,
                      @NotBlank @Size(max = 600) String description,
