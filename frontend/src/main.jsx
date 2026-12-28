@@ -1,7 +1,8 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBooking, findTours, getTour } from './api';
-import { destinationFor, destinations, money } from './catalog';
+import { createBooking, findTours, getTour, getSession, listDestinations, signOut } from './api';
+import { AccountAccess, AdminCatalog, BookingHistory } from './account';
+import { destinationFor, destinations, galleryFor, money } from './catalog';
 import './styles.css';
 
 const initialFilters = { destination: '', maxPrice: '', available: false, sort: 'priceAsc' };
@@ -65,8 +66,47 @@ function App() {
   const [revision, setRevision] = useState(0);
   const [saved, setSaved] = useState(readFavorites);
   const [modal, setModal] = useState(null);
+  const [session, setSession] = useState(null);
+  const [extraDestinations, setExtraDestinations] = useState([]);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const [sessionError, setSessionError] = useState('');
   const resultsHeading = useRef(null);
   const modalReturn = useRef(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getSession(controller.signal).then(setSession).catch(failure => {
+      if (!controller.signal.aborted) setSessionError(failure.message);
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listDestinations(controller.signal).then(setExtraDestinations).catch(() => {});
+    return () => controller.abort();
+  }, [catalogRevision]);
+
+  const allDestinations = [...destinations, ...extraDestinations.filter(item => !destinationFor(item.name))];
+
+  async function logout() {
+    try {
+      await signOut();
+      setSession(await getSession());
+      setSessionError('');
+      closeModal();
+    } catch (failure) {
+      setSessionError(failure.message);
+    }
+  }
+
+  function authenticated(account) {
+    setSession(account);
+    setSessionError('');
+    if (modal?.type === 'admin') return;
+    if (modal?.returnTo) setModal(modal.returnTo);
+    else closeModal();
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -155,9 +195,12 @@ function App() {
           <a href="#destinations">Destinations</a>
           <a href="#tours">Tour packages</a>
         </nav>
-        <button type="button" className="button saved-button" onClick={() => openModal({ type: 'saved' })}>
+        <div className="header-actions"><button type="button" className="button saved-button" onClick={() => openModal({ type: 'saved' })}>
           <span aria-hidden="true">♡</span> Saved trips {saved.length > 0 && <span className="saved-count">{saved.length}</span>}
         </button>
+        <button type="button" className="button button-outline" onClick={() => openModal({ type: session?.signedIn ? 'history' : 'signin' })}>
+          {session?.signedIn ? 'My bookings' : 'Sign in'}
+        </button></div>
       </div>
     </header>
 
@@ -182,7 +225,7 @@ function App() {
               maxLength={100} value={draft.destination}
               onChange={event => setDraft({ ...draft, destination: event.target.value })} />
           </label>
-          <datalist id="destination-options">{destinations.map(item => <option key={item.name} value={item.name} />)}</datalist>
+          <datalist id="destination-options">{allDestinations.map(item => <option key={item.name} value={item.name} />)}</datalist>
           <label>
             <span>Budget per person</span>
             <select name="budget" value={draft.maxPrice} onChange={event => setDraft({ ...draft, maxPrice: event.target.value })}>
@@ -207,9 +250,9 @@ function App() {
             <button className="text-button" type="button" onClick={() => applyFilters(initialFilters)}>Browse all tours <span aria-hidden="true">→</span></button>
           </div>
           <div className="destination-grid">
-            {destinations.map(destination => <button type="button" key={destination.name} className="destination-tile"
+            {allDestinations.map(destination => <button type="button" key={destination.name} className="destination-tile"
               aria-label={`Browse tours in ${destination.name}`} onClick={() => pickDestination(destination.name)}>
-              <img src={destination.imageSmall} alt="" width="400" height="300" decoding="async" />
+              {destination.imageSmall && <img src={destination.imageSmall} alt="" width="400" height="300" decoding="async" />}
               <span className="tile-text"><strong>{destination.name}</strong><small>{destination.region}</small></span>
               <span className="tile-arrow" aria-hidden="true">↗</span>
             </button>)}
@@ -257,7 +300,7 @@ function App() {
       <div className="shell footer-inner">
         <Brand />
         <nav aria-label="Footer navigation"><a href="#destinations">Destinations</a><a href="#tours">Tour packages</a></nav>
-        <span>Tour packages across India</span>
+        <button className="text-button footer-admin" onClick={() => openModal({ type: 'admin' })}>{session?.admin ? 'Manage catalog' : 'Admin sign-in'}</button>
       </div>
     </footer>
 
@@ -269,10 +312,29 @@ function App() {
         </li>)}
       </ul> : <p className="muted">Select the heart on any tour to save it here.</p>}
     </Modal>}
-    {modalType === 'trip' && <TripDialog key={modal.tour.id} preview={modal.tour} close={closeModal}
+    {modalType === 'trip' && <TripDialog key={modal.tour.id} preview={modal.tour} close={closeModal} session={session}
+      requireSignIn={() => openModal({ type: 'signin', returnTo: modal })}
       complete={booking => { setModal({ type: 'confirmation', booking }); setRevision(value => value + 1); }}
       refreshTours={() => setRevision(value => value + 1)} />}
     {modalType === 'confirmation' && <Confirmation key="confirmation" booking={modal.booking} close={closeModal} />}
+    {(modalType === 'signin' || modalType === 'signup') && <Modal title={modalType === 'signup' ? 'Create an account' : 'Sign in to E-Tour'} close={closeModal}>
+      {sessionError && <p className="form-error" role="alert">{sessionError}</p>}
+      <AccountAccess key={modalType} session={session} signup={modalType === 'signup'} signedIn={authenticated} logout={logout}
+        changeMode={() => openModal({ ...modal, type: modalType === 'signup' ? 'signin' : 'signup' })} />
+    </Modal>}
+    {modalType === 'history' && <Modal title="My bookings" close={closeModal}>
+      {session?.email && <p className="muted">{session.email}</p>}
+      {session?.accountId && <details><summary>Account ID</summary><code>{session.accountId}</code></details>}
+      <BookingHistory />
+      <button className="text-button" type="button" onClick={logout}>Sign out</button>
+      {sessionError && <p className="form-error" role="alert">{sessionError}</p>}
+    </Modal>}
+    {modalType === 'admin' && <Modal title={session?.admin ? 'Manage catalog' : 'Admin sign-in'} close={closeModal}>
+      {session?.admin ? <AdminCatalog destinations={allDestinations} changed={() => {
+        setCatalogRevision(value => value + 1);
+        setRevision(value => value + 1);
+      }} /> : <AccountAccess session={session} admin signedIn={authenticated} logout={logout} />}
+    </Modal>}
   </>;
 }
 
@@ -296,14 +358,36 @@ function Modal({ title, close, locked = false, children }) {
   </dialog>;
 }
 
-function TripDialog({ preview, close, complete, refreshTours }) {
+function TripGallery({ tour }) {
+  const [index, setIndex] = useState(0);
+  const photos = galleryFor(tour.destination);
+  if (!photos.length) return <TourPhoto tour={tour} className="modal-photo" />;
+  const photo = photos[index];
+  return <section className="trip-gallery" aria-label={`${tour.destination} photo gallery`}>
+    <div className="gallery-image">
+      <img src={photo.src} alt={photo.alt} />
+      <button className="gallery-prev" type="button" aria-label="Previous photo"
+        onClick={() => setIndex((index + photos.length - 1) % photos.length)}>‹</button>
+      <button className="gallery-next" type="button" aria-label="Next photo"
+        onClick={() => setIndex((index + 1) % photos.length)}>›</button>
+    </div>
+    <p aria-live="polite">{photo.alt} · {index + 1} of {photos.length}</p>
+    <div className="gallery-thumbs">
+      {photos.map((item, position) => <button type="button" key={item.src} aria-label={`Show ${item.alt}`}
+        aria-pressed={index === position} onClick={() => setIndex(position)}><img src={item.src} alt="" loading="lazy" /></button>)}
+    </div>
+  </section>;
+}
+
+function TripDialog({ preview, close, complete, refreshTours, session, requireSignIn }) {
   const [tour, setTour] = useState(preview);
   const [refresh, setRefresh] = useState(0);
   const [checking, setChecking] = useState(true);
   const [detailsError, setDetailsError] = useState('');
   const [booking, setBooking] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(session?.name ?? '');
+  const [email, setEmail] = useState(session?.email ?? '');
+  const [payment, setPayment] = useState('APPROVED');
   const [guests, setGuests] = useState(1);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -347,7 +431,7 @@ function TripDialog({ preview, close, complete, refreshTours }) {
     setError('');
     try {
       if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
-      complete(await createBooking(payload, attempt.current.key));
+      complete(await createBooking(payload, attempt.current.key, payment));
     } catch (failure) {
       setError(failure.message);
       if (failure.status === 409) {
@@ -360,7 +444,7 @@ function TripDialog({ preview, close, complete, refreshTours }) {
   }
 
   return <Modal title={booking ? 'Reserve your places' : tour.name} close={close} locked={pending}>
-    <TourPhoto tour={tour} className="modal-photo" />
+    {booking ? <TourPhoto tour={tour} className="modal-photo" /> : <TripGallery key={tour.destination} tour={tour} />}
     <div className="trip-detail">
       <div className="card-meta"><span>{tour.destination}</span><span>{tour.days} days</span></div>
       {booking && <h3>{tour.name}</h3>}
@@ -383,13 +467,18 @@ function TripDialog({ preview, close, complete, refreshTours }) {
       </fieldset>
       <div className="booking-total"><span>Booking total</span><strong>{money(tour.price * guests)}</strong></div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <p className="muted booking-note">This reservation does not collect payment.</p>
+      <label>Demo payment scenario<select value={payment} disabled={pending} onChange={event => setPayment(event.target.value)}>
+        <option value="APPROVED">Approve simulated payment</option>
+        <option value="DECLINED">Decline simulated payment</option>
+      </select></label>
+      <p className="muted booking-note">No card details or real money are collected.</p>
       <button className="button button-primary" disabled={pending || checking || Boolean(detailsError) || capacity < 1}>
-        {pending ? 'Confirming…' : 'Confirm reservation'}
+        {pending ? 'Confirming…' : 'Pay and reserve (demo)'}
       </button>
     </form> : <div className="modal-actions">
       <div><strong>{money(tour.price)}</strong><small> per person</small></div>
-      <button className="button button-primary" disabled={checking || Boolean(detailsError) || capacity < 1} onClick={() => setBooking(true)}>Reserve a place</button>
+      <button className="button button-primary" disabled={checking || Boolean(detailsError) || capacity < 1}
+        onClick={() => session?.signedIn ? setBooking(true) : requireSignIn()}>{session?.signedIn ? 'Reserve a place' : 'Sign in to reserve'}</button>
     </div>}
   </Modal>;
 }
@@ -399,6 +488,7 @@ function Confirmation({ booking, close }) {
     <div className="confirmation">
       <p>{booking.tourName} · {booking.guests} {booking.guests === 1 ? 'traveler' : 'travelers'}</p>
       <strong className="confirmation-total">{money(booking.total)}</strong>
+      <p>Demo payment approved</p>
       <p className="muted">Save your booking reference for your records.</p>
       <code>{booking.reference}</code>
       <button className="button button-primary" onClick={close}>Done</button>

@@ -8,6 +8,9 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 public interface TourRepository extends JpaRepository<Tour, Long> {
+    boolean existsByDestinationIgnoreCaseAndNameIgnoreCase(String destination, String name);
+    boolean existsByDestinationIgnoreCase(String destination);
+
     @Query("""
         select t from Tour t
         where (:prefix = '' or t.destination like concat(:prefix, '%') escape '!')

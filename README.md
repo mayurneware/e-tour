@@ -4,7 +4,7 @@ A B2C tour browsing and booking portfolio application built with React, Java, Sp
 
 ## Features
 
-- Browse destination imagery, open a trip to check current availability, and save favorites in your browser.
+- Browse 11 demo destinations, open a trip to view its photo gallery and current availability, and save favorites in your browser.
 - Search by destination prefix, filter by budget and availability, and sort by price or duration.
 - Reserve seats with your name, email, and group size. The confirmation includes a reference and the server-calculated total.
 - Server-side price calculation and transactional capacity checks with pessimistic row locking.
@@ -61,21 +61,41 @@ Development configuration: `DB_URL`, `DB_USER`, `DB_PASSWORD`, and `SEED_DATA` c
 | --- | --- | --- |
 | GET | /api/tours | Search and paginate tours |
 | GET | /api/tours/{id} | Read current trip details and availability |
-| POST | /api/bookings | Create a booking |
+| GET | /api/session | View your current account and administrator access |
+| POST | /api/signup | Create an account and issue a bearer token |
+| POST | /api/signin | Verify your E-Tour credentials and issue a bearer token |
+| POST | /api/logout | Revoke the current bearer token |
+| POST | /api/bookings | Reserve seats after an approved demo payment |
+| GET | /api/bookings | List your own bookings, 20 per page |
+| GET | /api/bookings/{reference} | Track one of your own bookings by reference |
+| GET | /api/destinations | List destinations created by administrators |
+| POST | /api/admin/destinations | Create a destination as an administrator |
+| POST | /api/admin/tours | Publish a tour as an administrator |
 
 ```bash
 curl "http://localhost:8080/api/tours?destination=Go&maxPrice=15000&available=true&page=0&size=9"
 ```
 
-Use a tour ID from the search response:
+## Customer accounts, demo payments, and administration
+
+1. Restart Spring Boot and Vite, then visit `http://localhost:5173`. Select **Sign in → Create an account** and enter your name, email, and a password of at least 12 characters. Registration signs you in immediately. Use **My bookings → Sign out** to end your session.
+2. To grant administrator access, copy your **Account ID** from **My bookings**. Set `ETOUR_ADMIN_SUBJECTS` to that ID in the Spring Boot environment and restart the backend. Use a comma-separated list for multiple administrators. The footer’s **Manage catalog** link opens the forms to create a destination and publish a tour for it.
+
+E-Tour stores password hashes using Spring Security's BCrypt encoder. Older account records and their bookings are retained separately. New registrations are assigned their own account ID.
+
+At checkout, choose an approved or declined demo payment. Approval and reservation commit together. Declining leaves inventory unchanged. The gateway does not request card details or charge money. **My bookings** shows reservations created by the signed-in account. Pre-account bookings stay in MySQL and are not automatically assigned by email.
+
+Sign-up and sign-in return `accessToken`, `tokenType` (`Bearer`), and `expiresAt`. Tokens last eight hours. The app keeps the token for the current browser tab and sends it in the `Authorization` header. Signing out revokes that token. Other signed-in tabs or clients may hold their own tokens.
+
+To track a booking in Postman, sign in and then copy the returned `accessToken` into the second request. Replace the sample email, password, and booking reference with your own values. Do not share your token.
 
 ```bash
-curl -X POST http://localhost:8080/api/bookings \
-  -H 'Content-Type: application/json' \
-  -d '{"tourId":1,"customerName":"Demo Traveller","email":"demo@example.com","guests":2}'
+curl --request POST 'http://localhost:5173/api/signin' --header 'Content-Type: application/json' --data '{"email":"you@example.com","password":"your-password"}'
+
+curl --request GET 'http://localhost:5173/api/bookings/YOUR_BOOKING_REFERENCE' --header 'Authorization: Bearer YOUR_ACCESS_TOKEN'
 ```
 
-Booking responses include `201` for a reservation, `400` for invalid data, `404` for an unknown tour, and `409` for insufficient seats or a reused request key with different details. The optional `Idempotency-Key` header takes a UUID. Retry the same request with the same key to get its original booking reference without reserving additional seats. Keys are scoped to the tour. No payment is processed and no email is sent.
+Booking creation requires the bearer token, an `Idempotency-Key` UUID, and `X-Demo-Payment: APPROVED` or `DECLINED`. Retrying an approved booking with the same key and booking details returns the original reference. Admin writes require a bearer token for an administrator.
 
 ## Tests and builds
 
@@ -109,8 +129,10 @@ Use your own GitHub username. Add a license of your choice before distributing u
 
 ## Deployment and imagery
 
-Serve `frontend/dist` from an HTTPS host and forward `/api/*` on the same origin to Spring Boot. Vite's proxy is for local development and preview. Set `ETOUR_API_TARGET` before starting Vite to point the local proxy to a different backend.
+Serve `frontend/dist` from an HTTPS host and forward `/api/*` and the `Authorization` header on the same origin to Spring Boot. Vite's proxy is for local development and preview. Set `ETOUR_API_TARGET` before starting Vite to point the local proxy to a different backend.
 
 The demo catalog and the photo-style destination imagery are generated. The JPEGs are bundled locally in `frontend/public/destinations`.
+
+With `SEED_DATA=true`, restarting Spring Boot adds the Darjeeling, Rishikesh, Mysuru, Jaisalmer, and Hampi packages to an existing demo database. Existing tours and bookings are preserved.
 
 Before taking public reservations, configure private database access and managed secrets, disable demo seeding, and adopt versioned schema migrations. Public booking also needs abuse controls, customer-data handling, and monitoring. Use demo contact details in local testing.

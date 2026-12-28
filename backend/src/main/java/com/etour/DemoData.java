@@ -12,8 +12,8 @@ public class DemoData {
     @ConditionalOnProperty(name = "etour.seed", havingValue = "true")
     CommandLineRunner seed(TourRepository repository) {
         return args -> {
-            if (repository.count() != 0) return;
-            repository.saveAll(List.of(
+            boolean emptyCatalog = repository.count() == 0;
+            if (emptyCatalog) repository.saveAll(List.of(
                 tour("Coastal escape", "Goa", "Explore quiet beaches, local markets and the coastal charm of Goa.", 8999, 3, 18),
                 tour("Royal Rajasthan", "Jaipur", "Discover historic forts, traditional craft markets and Pink City streets.", 11999, 4, 16),
                 tour("Himalayan retreat", "Manali", "Pine forests, mountain views and relaxed walks through the valley.", 15999, 5, 12),
@@ -21,6 +21,16 @@ public class DemoData {
                 tour("A quiet weekend", "Coorg", "Coffee plantations, waterfalls and misty hills in the Western Ghats.", 7999, 3, 10),
                 tour("City of lakes", "Udaipur", "Lakeside views, heritage architecture and a relaxed cultural getaway.", 10999, 4, 20)
             ));
+            var newPackages = List.of(
+                tour("Tea trails & mountain mornings", "Darjeeling", "Explore tea gardens, hill-town markets and Himalayan viewpoints.", 13999, 4, 14),
+                tour("Ganges & Himalayan foothills", "Rishikesh", "Visit riverside ghats, cross suspension bridges and explore forest trails.", 10499, 3, 16),
+                tour("Palaces of Mysuru", "Mysuru", "Discover Mysore Palace, flower markets and the views from Chamundi Hills.", 9499, 3, 18),
+                tour("Golden city & desert dunes", "Jaisalmer", "Explore sandstone lanes, historic havelis and the dunes of the Thar Desert.", 16999, 4, 12),
+                tour("Ruins & riverside trails", "Hampi", "Explore temple ruins, boulder-strewn hills and trails along the Tungabhadra River.", 12499, 4, 15)
+            );
+            repository.saveAll(newPackages.stream()
+                    .filter(tour -> !repository.existsByDestinationIgnoreCaseAndNameIgnoreCase(tour.destination, tour.name))
+                    .toList());
         };
     }
 

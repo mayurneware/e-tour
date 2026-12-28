@@ -13,8 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "ETOUR_ADMIN_SUBJECTS=admin-account")
 @AutoConfigureMockMvc
 class BookingIntegrationTest {
     @Autowired TourRepository tours;
@@ -22,6 +23,8 @@ class BookingIntegrationTest {
     @Autowired BookingService bookingService;
     @Autowired TourService tourService;
     @Autowired MockMvc http;
+    @Autowired CustomerAccountRepository customers;
+    @Autowired AccountTokenRepository tokens;
     Tour tour;
 
     @BeforeEach
@@ -52,6 +55,16 @@ class BookingIntegrationTest {
     }
 
     @Test
+    void newDemoPackagesAreAddedOnlyOnceWithoutReplacingExistingTours() throws Exception {
+        var seed = new DemoData().seed(tours);
+        seed.run();
+        seed.run();
+        assertEquals(6, tours.count());
+        assertEquals(2, tours.findById(tour.id).orElseThrow().availableSeats);
+        assertTrue(tours.existsByDestinationIgnoreCaseAndNameIgnoreCase("Hampi", "Ruins & riverside trails"));
+    }
+
+    @Test
     void destinationAndBudgetFilters() {
         assertEquals(1, tourService.search("Go", BigDecimal.valueOf(1000),
                 true, 0, 10, "priceAsc").getTotalElements());
@@ -78,17 +91,110 @@ class BookingIntegrationTest {
         String body = """
                 {"tourId":%d,"customerName":"Demo Traveller","email":"demo@example.com","guests":2}
                 """.formatted(tour.id);
-        http.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", key).content(body))
+        http.perform(post("/api/bookings").with(customer("customer-one")).header("X-Demo-Payment", "APPROVED")
+                        .contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", key).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reference").isString());
         String reference = bookings.findAll().get(0).reference;
-        http.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", key).content(body))
+        http.perform(post("/api/bookings").with(customer("customer-one")).header("X-Demo-Payment", "APPROVED")
+                        .contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", key).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reference").value(reference));
-        http.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", key)
+        http.perform(post("/api/bookings").with(customer("customer-one")).header("X-Demo-Payment", "APPROVED")
+                        .contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", key)
                         .content(body.replace("demo@example.com", "another@example.com")))
                 .andExpect(status().isConflict());
         assertEquals(1, bookings.count());
         assertEquals(0, tours.findById(tour.id).orElseThrow().availableSeats);
+    }
+
+    @Test
+    void declinesLeaveInventoryAloneAndHistoryIsPrivate() throws Exception {
+        String body = """
+                {"tourId":%d,"customerName":"Demo Traveller","email":"demo@example.com","guests":1}
+                """.formatted(tour.id);
+        String key = UUID.randomUUID().toString();
+        http.perform(post("/api/bookings").with(customer("customer-one")).header("X-Demo-Payment", "DECLINED")
+                        .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isPaymentRequired());
+        assertEquals(0, bookings.count());
+        assertEquals(2, tours.findById(tour.id).orElseThrow().availableSeats);
+        http.perform(post("/api/bookings").with(customer("customer-one")).header("X-Demo-Payment", "APPROVED")
+                        .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        http.perform(get("/api/bookings")).andExpect(status().isUnauthorized());
+        http.perform(get("/api/bookings").with(customer("another-customer")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        http.perform(get("/api/bookings").with(customer("customer-one"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].paymentStatus").value("DEMO_PAID"));
+        String reference = bookings.findAll().get(0).reference;
+        http.perform(get("/api/bookings/{reference}", reference).with(customer("customer-one")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reference").value(reference));
+        http.perform(get("/api/bookings/{reference}", reference)
+                        .with(customer("another-customer")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void customerCanSignUpAndSignInWithBearerTokensAndRevokeThem() throws Exception {
+        String signup = """
+                {"name":"New Traveller","email":"local@example.com","password":"long-example-password"}
+                """;
+        var registration = http.perform(post("/api/signup").contentType(MediaType.APPLICATION_JSON).content(signup))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(cookie().doesNotExist("JSESSIONID")).andReturn();
+        String first = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(registration.getResponse().getContentAsString()).get("accessToken").asText();
+        assertNull(registration.getRequest().getSession(false));
+        assertTrue(customers.findByEmail("local@example.com").orElseThrow().passwordHash.startsWith("{bcrypt}"));
+        http.perform(get("/api/session").header("Authorization", "Bearer " + first)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.signedIn").value(true)).andExpect(jsonPath("$.admin").value(false));
+        http.perform(get("/api/bookings").header("Authorization", "Bearer " + first)).andExpect(status().isOk());
+        http.perform(post("/api/logout").header("Authorization", "Bearer " + first)).andExpect(status().isNoContent());
+        http.perform(get("/api/bookings").header("Authorization", "Bearer " + first))
+                .andExpect(status().isUnauthorized()).andExpect(header().string("WWW-Authenticate", "Bearer"));
+        String credentials = """
+                {"email":"LOCAL@example.com","password":"long-example-password"}
+                """;
+        http.perform(post("/api/signin").contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials.replace("long-example-password", "wrong-password")))
+                .andExpect(status().isUnauthorized());
+        var login = http.perform(post("/api/signin").contentType(MediaType.APPLICATION_JSON).content(credentials))
+                .andExpect(status().isOk()).andReturn();
+        String second = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(login.getResponse().getContentAsString()).get("accessToken").asText();
+        assertNotEquals(first, second);
+        http.perform(get("/api/session").header("Authorization", "Bearer " + second))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value("local@example.com"));
+        var stored = tokens.findAll().get(0);
+        assertNotEquals(second, stored.digest);
+        stored.expiresAt = java.time.Instant.now().minusSeconds(1);
+        tokens.saveAndFlush(stored);
+        http.perform(get("/api/bookings").header("Authorization", "Bearer " + second))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private org.springframework.test.web.servlet.request.RequestPostProcessor customer(String subject) {
+        var identity = new AccountIdentity(subject, "Demo Traveller", "demo@example.com");
+        return authentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+                .authenticated(identity, null, java.util.List.of()));
+    }
+
+    @Test
+    void onlyAllowlistedAdminsCanPublishCatalogEntries() throws Exception {
+        String path = "/api/admin/destinations";
+        String body = "{\"name\":\"Ahmedabad\",\"region\":\"Gujarat\"}";
+        var admin = customer("admin-account");
+        http.perform(post(path).with(customer("customer-one")).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        http.perform(post(path).with(admin).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        http.perform(post("/api/admin/tours").with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"City walk","destination":"Ahmedabad","description":"Explore Ahmedabad","price":3000,"days":1,"seats":10}
+                                """))
+                .andExpect(status().isCreated());
+        http.perform(get("/api/tours").param("destination", "Ahmedabad"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
     }
 }
