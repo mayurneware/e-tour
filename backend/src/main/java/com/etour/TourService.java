@@ -13,9 +13,15 @@ public class TourService {
     public TourService(TourRepository tours) { this.tours = tours; }
 
     @Transactional(readOnly = true)
+    public TourDto details(long id) {
+        return tours.findById(id).map(TourDto::from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tour not found"));
+    }
+
+    @Transactional(readOnly = true)
     public Page<TourDto> search(String destination, BigDecimal maxPrice,
                                 boolean available, int page, int size, String sort) {
-        if (page < 0 || size < 1 || size > 50 ||
+        if (page < 0 || size < 1 || size > 50 || (long) page * size > Integer.MAX_VALUE ||
                 (maxPrice != null && maxPrice.signum() < 0)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search options");
         }

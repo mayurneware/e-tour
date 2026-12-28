@@ -4,9 +4,9 @@ A B2C tour browsing and booking portfolio application built with React, Java, Sp
 
 ## Features
 
-- Browse tour packages with destination, duration, price and remaining availability.
-- Search by destination prefix, filter by price/availability and sort results.
-- Book seats using validated name, email and guest count; receive a booking reference.
+- Browse destination imagery, open a trip to check current availability, and save favorites in your browser.
+- Search by destination prefix, filter by budget and availability, and sort by price or duration.
+- Reserve seats with your name, email, and group size. The confirmation includes a reference and the server-calculated total.
 - Server-side price calculation and transactional capacity checks with pessimistic row locking.
 - Seed data, structured API errors and responsive layout.
 - Automated backend integration tests and GitHub Actions build configuration.
@@ -47,7 +47,7 @@ Prerequisites: Java 17+, Maven 3.9+, Node.js 22+, and Docker with Compose (or a 
 
    ```bash
    cd frontend
-   npm install
+   npm ci
    npm run dev
    ```
 
@@ -60,6 +60,7 @@ Development configuration: `DB_URL`, `DB_USER`, `DB_PASSWORD`, and `SEED_DATA` c
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | GET | /api/tours | Search and paginate tours |
+| GET | /api/tours/{id} | Read current trip details and availability |
 | POST | /api/bookings | Create a booking |
 
 ```bash
@@ -74,7 +75,7 @@ curl -X POST http://localhost:8080/api/bookings \
   -d '{"tourId":1,"customerName":"Demo Traveller","email":"demo@example.com","guests":2}'
 ```
 
-Booking responses: 201 Created, 400 invalid data, 404 unknown tour, 409 insufficient seats. No payment is processed and no email is sent.
+Booking responses include `201` for a reservation, `400` for invalid data, `404` for an unknown tour, and `409` for insufficient seats or a reused request key with different details. The optional `Idempotency-Key` header takes a UUID. Retry the same request with the same key to get its original booking reference without reserving additional seats. Keys are scoped to the tour. No payment is processed and no email is sent.
 
 ## Tests and builds
 
@@ -85,7 +86,7 @@ mvn test
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 ```
 
@@ -106,6 +107,10 @@ git push -u origin main
 
 Use your own GitHub username. Add a license of your choice before distributing under an open-source license.
 
-## Scope
+## Deployment and imagery
 
-This is a newly generated portfolio implementation based on an E-Tour project description, not a recovered copy of an earlier project. It uses demo tour data and illustrated destination panels. For production, add authentication and authorization, idempotent booking requests, managed secrets, schema migrations, payment integration, accessibility improvements, monitoring, and load/concurrency tests. Do not enter real customer information into the demo.
+Serve `frontend/dist` from an HTTPS host and forward `/api/*` on the same origin to Spring Boot. Vite's proxy is for local development and preview. Set `ETOUR_API_TARGET` before starting Vite to point the local proxy to a different backend.
+
+The demo catalog and the photo-style destination imagery are generated. The JPEGs are bundled locally in `frontend/public/destinations`.
+
+Before taking public reservations, configure private database access and managed secrets, disable demo seeding, and adopt versioned schema migrations. Public booking also needs abuse controls, customer-data handling, and monitoring. Use demo contact details in local testing.

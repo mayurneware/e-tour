@@ -3,6 +3,7 @@ package com.etour;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -12,7 +13,8 @@ public class BookingController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public BookingDto create(@Valid @RequestBody BookingRequest request) {
-        return service.book(request);
+    public BookingDto create(@Valid @RequestBody BookingRequest request,
+                             @RequestHeader(value = "Idempotency-Key", required = false) UUID requestKey) {
+        return service.book(request, requestKey);
     }
 }

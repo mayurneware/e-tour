@@ -5,12 +5,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
-@Table(name = "bookings")
+@Table(name = "bookings", uniqueConstraints = @UniqueConstraint(
+        name = "uk_booking_tour_request", columnNames = {"tour_id", "request_key"}))
 public class Booking {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     Long id;
     @Column(nullable = false, unique = true, length = 36)
     String reference;
+    @Column(name = "request_key", length = 36)
+    String requestKey;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "tour_id", nullable = false)
     Tour tour;

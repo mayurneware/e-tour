@@ -1,125 +1,409 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createBooking, findTours, getTour } from './api';
+import { destinationFor, destinations, money } from './catalog';
 import './styles.css';
 
-const money = value => new Intl.NumberFormat('en-IN', {
-  style: 'currency', currency: 'INR', maximumFractionDigits: 0
-}).format(value);
+const initialFilters = { destination: '', maxPrice: '', available: false, sort: 'priceAsc' };
+const favoritesKey = 'etour-saved-tours';
+const heroImage = `${import.meta.env.BASE_URL}destinations/hero.jpg`;
 
-async function request(path, options) {
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || 'Request failed. Please try again.');
-  return data;
+function readFavorites() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(favoritesKey));
+    return Array.isArray(saved) ? saved.filter(tour => tour && Number.isInteger(tour.id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function Brand() {
+  return <a className="brand" href="#top" aria-label="E-Tour home">
+    <span className="brand-mark" aria-hidden="true">✦</span> E<span className="brand-dash">-</span>Tour
+  </a>;
+}
+
+function TourPhoto({ tour, className = '' }) {
+  const destination = destinationFor(tour.destination);
+  return <div className={`tour-photo ${className}`}>
+    {destination
+      ? <img src={destination.image} srcSet={`${destination.imageSmall} 400w, ${destination.image} 800w`}
+          sizes="(max-width: 475px) 92vw, (max-width: 760px) 46vw, 400px"
+          alt={destination.alt} loading="lazy" decoding="async" width="800" height="600" />
+      : <span>{tour.destination}</span>}
+  </div>;
+}
+
+function TourCard({ tour, saved, toggleSaved, open }) {
+  const destination = destinationFor(tour.destination);
+  return <article className="tour-card">
+    <div className="card-media">
+      <TourPhoto tour={tour} />
+      {destination && <span className="theme">{destination.theme}</span>}
+      <button type="button" className="heart" aria-label={`Save ${tour.name}`} aria-pressed={saved}
+        onClick={() => toggleSaved(tour)}>{saved ? '♥' : '♡'}</button>
+    </div>
+    <div className="card-body">
+      <div className="card-meta"><span>{tour.destination}</span><span>{tour.days} days</span></div>
+      <h3>{tour.name}</h3>
+      <p>{tour.description}</p>
+      <div className="card-footer">
+        <div><strong>{money(tour.price)}</strong><small> per person</small></div>
+        <button type="button" className="button button-outline" onClick={() => open(tour)}>View trip <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+  </article>;
 }
 
 function App() {
-  const [filters, setFilters] = useState({ destination: '', maxPrice: '', available: false, sort: 'priceAsc' });
-  const [query, setQuery] = useState(filters);
+  const [draft, setDraft] = useState(initialFilters);
+  const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(0);
   const [results, setResults] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState(null);
-  const [confirmation, setConfirmation] = useState(null);
   const [revision, setRevision] = useState(0);
+  const [saved, setSaved] = useState(readFavorites);
+  const [modal, setModal] = useState(null);
+  const resultsHeading = useRef(null);
+  const modalReturn = useRef(null);
 
   useEffect(() => {
-    const abort = new AbortController();
-    const params = new URLSearchParams({ ...query, page, size: 9 });
-    if (!query.maxPrice) params.delete('maxPrice');
+    const controller = new AbortController();
     setLoading(true);
     setError('');
-    request('/api/tours?' + params, { signal: abort.signal })
-      .then(setResults)
-      .catch(e => { if (e.name !== 'AbortError') setError(e.message); })
-      .finally(() => { if (!abort.signal.aborted) setLoading(false); });
-    return () => abort.abort();
-  }, [query, page, revision]);
+    findTours(filters, page, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      const lastPage = Math.max(data.totalPages - 1, 0);
+      if (page > lastPage) setPage(lastPage);
+      else {
+        setResults(data);
+        setLoading(false);
+      }
+    }).catch(failure => {
+      if (controller.signal.aborted) return;
+      setError(failure.message);
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [filters, page, revision]);
 
-  const update = (key, value) => setFilters(previous => ({ ...previous, [key]: value }));
-  const search = event => { event.preventDefault(); setPage(0); setQuery({ ...filters }); };
+  useEffect(() => {
+    try {
+      localStorage.setItem(favoritesKey, JSON.stringify(saved));
+    } catch {
+      // The current session can still save trips when storage is unavailable.
+    }
+  }, [saved]);
 
-  return <div className="app">
-    <header className="nav"><a href="#" className="brand"><span className="logo">e.</span>E-Tour</a>
-      <a href="#tours">Explore tours</a><span className="nav-note">Travel your way</span>
-    </header>
-    <section className="hero">
-      <div className="hero-inner"><div className="eyebrow">Explore India</div>
-        <h1>Somewhere new<br/>is calling.</h1>
-        <p>Find your next getaway, compare tours and book your place.</p>
+  function applyFilters(next, scroll = true) {
+    setDraft(next);
+    setFilters({ ...next, destination: next.destination.trim() });
+    setPage(0);
+    if (scroll) {
+      resultsHeading.current?.focus({ preventScroll: true });
+      resultsHeading.current?.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function pickDestination(name) {
+    applyFilters({ ...initialFilters, destination: name });
+  }
+
+  function updateCatalogOptions(options) {
+    setDraft(previous => ({ ...previous, ...options }));
+    setFilters(previous => ({ ...previous, ...options }));
+    setPage(0);
+  }
+
+  function paginate(next) {
+    setPage(next);
+    resultsHeading.current?.focus({ preventScroll: true });
+    resultsHeading.current?.scrollIntoView({ block: 'start' });
+  }
+
+  function toggleSaved(tour) {
+    setSaved(previous => previous.some(item => item.id === tour.id)
+      ? previous.filter(item => item.id !== tour.id)
+      : [...previous, tour]);
+  }
+
+  function openModal(next) {
+    if (!modal) modalReturn.current = document.activeElement;
+    setModal(next);
+  }
+
+  function closeModal() {
+    setModal(null);
+    requestAnimationFrame(() => {
+      const previous = modalReturn.current;
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      else resultsHeading.current?.focus({ preventScroll: true });
+    });
+  }
+
+  const hasFilters = Boolean(filters.destination || filters.maxPrice || filters.available || filters.sort !== initialFilters.sort);
+  const total = results?.totalElements;
+  const modalType = modal?.type;
+
+  return <>
+    <a className="skip-link" href="#main">Skip to content</a>
+    <header id="top" className="site-header">
+      <div className="shell header-inner">
+        <Brand />
+        <nav aria-label="Main navigation">
+          <a href="#destinations">Destinations</a>
+          <a href="#tours">Tour packages</a>
+        </nav>
+        <button type="button" className="button saved-button" onClick={() => openModal({ type: 'saved' })}>
+          <span aria-hidden="true">♡</span> Saved trips {saved.length > 0 && <span className="saved-count">{saved.length}</span>}
+        </button>
       </div>
-      <form className="search" onSubmit={search}>
-        <label>Destination<input value={filters.destination} onChange={e => update('destination', e.target.value)} placeholder="e.g. Goa, Jaipur" /></label>
-        <label>Budget per person<input type="number" min="0" placeholder="Any budget" value={filters.maxPrice} onChange={e => update('maxPrice', e.target.value)} /></label>
-        <label>Sort by<select value={filters.sort} onChange={e => update('sort', e.target.value)}>
-          <option value="priceAsc">Price: low to high</option><option value="priceDesc">Price: high to low</option><option value="duration">Shortest trip</option>
-        </select></label>
-        <button type="submit">Find tours</button>
-        <label className="check"><input type="checkbox" checked={filters.available} onChange={e => update('available', e.target.checked)} /> Only available tours</label>
-      </form>
-    </section>
-    <main id="tours">
-      <div className="section-title"><h2>Explore our tours</h2><span>{results && !loading && !error ? results.totalElements + ' tours found' : ''}</span></div>
-      {loading ? <div className="message" role="status">Finding your next adventure…</div> : error ?
-        <div className="message error" role="alert">{error} <button onClick={() => setRevision(v => v + 1)}>Retry</button></div> :
-        results?.content?.length ? <div className="cards">{results.content.map((tour, index) =>
-          <article className="tour" key={tour.id}>
-            <div className={'destination tone-' + ((tour.id || index) % 6)}><span>{tour.destination}</span><div className="horizon" /></div>
-            <div className="tour-body"><div className="trip-meta">{tour.days} days <span>·</span> {tour.availableSeats ? tour.availableSeats + ' seats available' : 'Sold out'}</div>
-              <h3>{tour.name}</h3><p>{tour.description}</p>
-              <div className="tour-footer"><div><strong>{money(tour.price)}</strong><small> per person</small></div>
-                <button disabled={!tour.availableSeats} onClick={() => setSelected(tour)}>Book tour</button></div>
+    </header>
+
+    <main id="main">
+      <section className="hero" aria-labelledby="hero-title">
+        <img className="hero-image" src={heroImage}
+          srcSet={`${import.meta.env.BASE_URL}destinations/hero-small.jpg 960w, ${heroImage} 1920w`}
+          sizes="100vw" alt="" width="1920" height="800" fetchPriority="high" />
+        <div className="shell hero-inner">
+          <p className="eyebrow"><span aria-hidden="true">✦</span> Discover India</p>
+          <h1 id="hero-title">Find your next<br /><em>great escape.</em></h1>
+          <p className="hero-description">Browse getaway packages across India, from Himalayan valleys to the Kerala backwaters.</p>
+        </div>
+        <span className="hero-location"><i className="pin-icon" aria-hidden="true" /> Alappuzha, Kerala</span>
+      </section>
+
+      <div className="shell">
+        <form className="search-panel" onSubmit={event => { event.preventDefault(); applyFilters(draft); }}>
+          <label className="search-destination">
+            <span><i className="pin-icon" aria-hidden="true" /> Destination</span>
+            <input name="destination" list="destination-options" placeholder="Where do you want to go?"
+              maxLength={100} value={draft.destination}
+              onChange={event => setDraft({ ...draft, destination: event.target.value })} />
+          </label>
+          <datalist id="destination-options">{destinations.map(item => <option key={item.name} value={item.name} />)}</datalist>
+          <label>
+            <span>Budget per person</span>
+            <select name="budget" value={draft.maxPrice} onChange={event => setDraft({ ...draft, maxPrice: event.target.value })}>
+              <option value="">Any budget</option>
+              <option value="10000">Up to ₹10,000</option>
+              <option value="15000">Up to ₹15,000</option>
+              <option value="20000">Up to ₹20,000</option>
+              <option value="30000">Up to ₹30,000</option>
+            </select>
+          </label>
+          <button className="button button-primary search-button" type="submit">
+            <i className="search-icon" aria-hidden="true" /> Search tours
+          </button>
+        </form>
+
+        <section id="destinations" className="section destinations-section" aria-labelledby="destinations-title">
+          <div className="section-heading">
+            <div>
+              <h2 id="destinations-title">Popular destinations</h2>
+              <p>Pick a place to see its tour packages.</p>
             </div>
-          </article>
-        )}</div> : <div className="message">No matching tours. Try a different destination or budget.</div>}
-      {!loading && !error && results?.totalPages > 1 && <div className="pagination">
-        <button disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</button>
-        <span>Page {page + 1} of {results.totalPages}</span>
-        <button disabled={page + 1 >= results.totalPages} onClick={() => setPage(p => p + 1)}>Next</button>
-      </div>}
+            <button className="text-button" type="button" onClick={() => applyFilters(initialFilters)}>Browse all tours <span aria-hidden="true">→</span></button>
+          </div>
+          <div className="destination-grid">
+            {destinations.map(destination => <button type="button" key={destination.name} className="destination-tile"
+              aria-label={`Browse tours in ${destination.name}`} onClick={() => pickDestination(destination.name)}>
+              <img src={destination.imageSmall} alt="" width="400" height="300" decoding="async" />
+              <span className="tile-text"><strong>{destination.name}</strong><small>{destination.region}</small></span>
+              <span className="tile-arrow" aria-hidden="true">↗</span>
+            </button>)}
+          </div>
+        </section>
+
+        <section id="tours" className="section tours-section" aria-labelledby="tours-title">
+          <div className="section-heading">
+            <div>
+              <h2 id="tours-title" ref={resultsHeading} tabIndex={-1}>{filters.destination ? `Trips to ${filters.destination}` : 'Explore tour packages'}</h2>
+              <p aria-live="polite">{loading ? 'Finding trips…' : error ? 'Tours are temporarily unavailable.' : `${total} ${total === 1 ? 'trip' : 'trips'} found`}</p>
+            </div>
+            <div className="catalog-controls">
+              <label className="availability"><input type="checkbox" checked={filters.available}
+                onChange={event => updateCatalogOptions({ available: event.target.checked })} /> Available only</label>
+              <label className="sort"><span className="sr-only">Sort tours</span>
+                <select value={filters.sort} onChange={event => updateCatalogOptions({ sort: event.target.value })}>
+                  <option value="priceAsc">Price: low to high</option>
+                  <option value="priceDesc">Price: high to low</option>
+                  <option value="duration">Shortest trip</option>
+                </select>
+              </label>
+              {hasFilters && <button className="text-button" type="button" onClick={() => applyFilters(initialFilters, false)}>Clear filters</button>}
+            </div>
+          </div>
+          <div aria-busy={loading}>
+            {loading ? <div className="cards" aria-hidden="true"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
+              : error ? <div className="message" role="alert"><p>{error}</p><button className="button button-outline" onClick={() => setRevision(value => value + 1)}>Try again</button></div>
+              : results?.content.length ? <div className="cards">
+                {results.content.map(tour => <TourCard key={tour.id} tour={tour} saved={saved.some(item => item.id === tour.id)}
+                  toggleSaved={toggleSaved} open={trip => openModal({ type: 'trip', tour: trip })} />)}
+              </div> : <div className="message"><h3>No trips match your search</h3><p>Try another destination or a higher budget.</p>
+                <button className="button button-outline" onClick={() => applyFilters(initialFilters, false)}>Show all tours</button></div>}
+          </div>
+          {!loading && !error && results?.totalPages > 1 && <nav className="pagination" aria-label="Tour pages">
+            <button className="button button-outline" disabled={page === 0} onClick={() => paginate(page - 1)}>Previous</button>
+            <span>Page {page + 1} of {results.totalPages}</span>
+            <button className="button button-outline" disabled={page + 1 >= results.totalPages} onClick={() => paginate(page + 1)}>Next</button>
+          </nav>}
+        </section>
+      </div>
     </main>
-    <footer>E-Tour · Demo booking application</footer>
-    {selected && <BookingDialog tour={selected} close={() => setSelected(null)} complete={data => {
-      setSelected(null); setConfirmation(data); setRevision(v => v + 1);
-    }}/>}
-    {confirmation && <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="confirmed">
-      <h2 id="confirmed">Booking confirmed!</h2><p>{confirmation.tourName} · {confirmation.guests} guest(s)</p>
-      <p>Total: <strong>{money(confirmation.total)}</strong></p><label>Booking reference</label><code className="reference">{confirmation.reference}</code>
-      <p className="muted">Save your reference for your records. No payment was collected.</p><button onClick={() => setConfirmation(null)}>Done</button>
-    </section></div>}
-  </div>;
+
+    <footer className="site-footer">
+      <div className="shell footer-inner">
+        <Brand />
+        <nav aria-label="Footer navigation"><a href="#destinations">Destinations</a><a href="#tours">Tour packages</a></nav>
+        <span>Tour packages across India</span>
+      </div>
+    </footer>
+
+    {modalType === 'saved' && <Modal title="Saved trips" close={closeModal}>
+      {saved.length ? <ul className="saved-list">
+        {saved.map(tour => <li key={tour.id}><TourPhoto tour={tour} /><div><strong>{tour.name}</strong><p>{tour.destination}</p></div>
+          <button className="text-button" type="button" onClick={() => openModal({ type: 'trip', tour })}>View trip</button>
+          <button className="close-button" type="button" aria-label={`Remove ${tour.name}`} onClick={() => toggleSaved(tour)}>×</button>
+        </li>)}
+      </ul> : <p className="muted">Select the heart on any tour to save it here.</p>}
+    </Modal>}
+    {modalType === 'trip' && <TripDialog key={modal.tour.id} preview={modal.tour} close={closeModal}
+      complete={booking => { setModal({ type: 'confirmation', booking }); setRevision(value => value + 1); }}
+      refreshTours={() => setRevision(value => value + 1)} />}
+    {modalType === 'confirmation' && <Confirmation key="confirmation" booking={modal.booking} close={closeModal} />}
+  </>;
 }
 
-function BookingDialog({ tour, close, complete }) {
+function Modal({ title, close, locked = false, children }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => { if (element.open) element.close(); };
+  }, []);
+
+  return <dialog ref={dialog} className="modal" aria-labelledby="dialog-title" onCancel={event => {
+    event.preventDefault();
+    if (!locked) close();
+  }}>
+    <div className="modal-header">
+      <h2 id="dialog-title">{title}</h2>
+      <button className="close-button" type="button" aria-label="Close dialog" disabled={locked} onClick={close}>×</button>
+    </div>
+    {children}
+  </dialog>;
+}
+
+function TripDialog({ preview, close, complete, refreshTours }) {
+  const [tour, setTour] = useState(preview);
+  const [refresh, setRefresh] = useState(0);
+  const [checking, setChecking] = useState(true);
+  const [detailsError, setDetailsError] = useState('');
+  const [booking, setBooking] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [guests, setGuests] = useState(1);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  async function submit(e) {
-    e.preventDefault();
-    if (pending) return;
-    setPending(true); setError('');
+  const attempt = useRef(null);
+  const nameField = useRef(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setChecking(true);
+    setDetailsError('');
+    getTour(preview.id, controller.signal).then(data => {
+      if (!controller.signal.aborted) {
+        setTour(data);
+        setGuests(previous => Math.min(previous, Math.max(1, data.availableSeats)));
+        setChecking(false);
+      }
+    }).catch(failure => {
+      if (!controller.signal.aborted) {
+        setDetailsError(failure.message);
+        setChecking(false);
+      }
+    });
+    return () => controller.abort();
+  }, [preview.id, refresh]);
+
+  useEffect(() => { if (booking) nameField.current?.focus(); }, [booking]);
+
+  const capacity = Math.min(tour.availableSeats, 20);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (pending || checking || detailsError || guests > capacity) return;
+    if (!name.trim()) {
+      setError('Enter your full name.');
+      nameField.current?.focus();
+      return;
+    }
+    const payload = { tourId: tour.id, customerName: name.trim(), email: email.trim(), guests };
+    const signature = JSON.stringify(payload);
+    setPending(true);
+    setError('');
     try {
-      complete(await request('/api/bookings', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tourId: tour.id, customerName: name, email, guests: Number(guests) })
-      }));
-    } catch (err) { setError(err.message); setPending(false); }
+      if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
+      complete(await createBooking(payload, attempt.current.key));
+    } catch (failure) {
+      setError(failure.message);
+      if (failure.status === 409) {
+        setRefresh(value => value + 1);
+        refreshTours();
+      }
+    } finally {
+      setPending(false);
+    }
   }
-  return <div className="overlay"><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="book-title">
-    <div className="section-title"><h2 id="book-title">Book {tour.name}</h2><button className="close" disabled={pending} onClick={close} aria-label="Close">×</button></div>
-    <p>{tour.destination} · {tour.days} days</p>
-    <form onSubmit={submit}>
-      <label>Full name<input autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
-      <label>Email address<input required type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>
-      <label>Guests<input required type="number" min="1" max={Math.min(tour.availableSeats, 20)} value={guests} onChange={e => setGuests(e.target.value)} /></label>
-      <div className="total">Total <strong>{money(tour.price * Number(guests || 0))}</strong></div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button disabled={pending} type="submit">{pending ? 'Booking…' : 'Confirm booking'}</button>
-    </form>
-  </section></div>;
+
+  return <Modal title={booking ? 'Reserve your places' : tour.name} close={close} locked={pending}>
+    <TourPhoto tour={tour} className="modal-photo" />
+    <div className="trip-detail">
+      <div className="card-meta"><span>{tour.destination}</span><span>{tour.days} days</span></div>
+      {booking && <h3>{tour.name}</h3>}
+      {!booking && <p>{tour.description}</p>}
+      {checking ? <p className="muted" role="status">Checking availability…</p>
+        : detailsError ? <div role="alert"><p className="form-error">{detailsError}</p>
+          <button className="text-button" onClick={() => setRefresh(value => value + 1)}>Refresh availability</button></div>
+        : <p className="availability-status">{capacity > 0 ? `${tour.availableSeats} places available` : 'Sold out'}</p>}
+    </div>
+    {booking ? <form className="booking-form" onSubmit={submit} aria-busy={pending}>
+      <label>Full name<input ref={nameField} required autoComplete="name" maxLength={100} value={name}
+        disabled={pending} onChange={event => setName(event.target.value)} /></label>
+      <label>Email address<input type="email" required autoComplete="email" maxLength={254} value={email}
+        disabled={pending} onChange={event => setEmail(event.target.value)} /></label>
+      <fieldset className="guest-field" disabled={pending || checking || Boolean(detailsError) || capacity < 1}>
+        <legend>Travelers</legend>
+        <button type="button" aria-label="Remove one traveler" disabled={guests <= 1} onClick={() => setGuests(value => value - 1)}>−</button>
+        <output aria-live="polite">{guests}</output>
+        <button type="button" aria-label="Add one traveler" disabled={guests >= capacity} onClick={() => setGuests(value => value + 1)}>+</button>
+      </fieldset>
+      <div className="booking-total"><span>Booking total</span><strong>{money(tour.price * guests)}</strong></div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <p className="muted booking-note">This reservation does not collect payment.</p>
+      <button className="button button-primary" disabled={pending || checking || Boolean(detailsError) || capacity < 1}>
+        {pending ? 'Confirming…' : 'Confirm reservation'}
+      </button>
+    </form> : <div className="modal-actions">
+      <div><strong>{money(tour.price)}</strong><small> per person</small></div>
+      <button className="button button-primary" disabled={checking || Boolean(detailsError) || capacity < 1} onClick={() => setBooking(true)}>Reserve a place</button>
+    </div>}
+  </Modal>;
+}
+
+function Confirmation({ booking, close }) {
+  return <Modal title="Reservation confirmed" close={close}>
+    <div className="confirmation">
+      <p>{booking.tourName} · {booking.guests} {booking.guests === 1 ? 'traveler' : 'travelers'}</p>
+      <strong className="confirmation-total">{money(booking.total)}</strong>
+      <p className="muted">Save your booking reference for your records.</p>
+      <code>{booking.reference}</code>
+      <button className="button button-primary" onClick={close}>Done</button>
+    </div>
+  </Modal>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
