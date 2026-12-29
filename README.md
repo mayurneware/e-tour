@@ -1,4 +1,4 @@
-# E-Tour — Tour Booking Web Application
+# E-Tour - Tour Booking Web Application
 
 A B2C tour browsing and booking portfolio application built with React, Java, Spring Boot REST APIs, Hibernate/JPA, MySQL and Maven.
 
